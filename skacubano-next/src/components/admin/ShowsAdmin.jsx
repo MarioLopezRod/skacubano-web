@@ -76,8 +76,13 @@ function BilingualFields({ fields, value, onChange }) {
   );
 }
 
+// Se guarda solo el ID, pero en el formulario se enseña el enlace completo, que es lo que se copia de YouTube
+const youtubeUrl = (id) => (/^[A-Za-z0-9_-]{11}$/.test(id || "") ? `https://www.youtube.com/watch?v=${id}` : id || "");
+
 function ItemModal({ title, fields, initial, withYoutube, saving, onCancel, onSubmit }) {
-  const [value, setValue] = useState(initial);
+  const [value, setValue] = useState(() =>
+    withYoutube ? { ...initial, youtubeId: youtubeUrl(initial.youtubeId) } : initial
+  );
   const [error, setError] = useState("");
   const youtubeId = withYoutube ? extractYoutubeId(value.youtubeId) : null;
 
@@ -328,7 +333,7 @@ export default function ShowsAdmin({ onCountChange }) {
           items={data.videos}
           disabled={saving}
           renderTitle={(v) => v.title?.es}
-          renderSubtitle={(v) => [v.location?.es, `youtu.be/${v.youtubeId}`].filter(Boolean).join(" • ")}
+          renderSubtitle={(v) => [v.location?.es, youtubeUrl(v.youtubeId)].filter(Boolean).join(" • ")}
           onMove={(i, d) => handleMove("video", i, d)}
           onEdit={(item) => setEditing({ kind: "video", isNew: false, item })}
           onDelete={(item) => handleDelete("video", item)}

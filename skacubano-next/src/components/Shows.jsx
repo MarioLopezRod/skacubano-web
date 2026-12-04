@@ -1,31 +1,94 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useLanguage } from "../context/LanguageContext";
 import { useShowsData, pickLang } from "../lib/showsData";
+import { announcePlay, onOtherMediaPlay } from "../lib/mediaBus";
 import BowloramaText from "./BowloramaText";
 
-// Miniatura + botón de play: el reproductor de YouTube (pesado) solo se carga si el visitante lo pulsa
-function YouTubeLite({ youtubeId, title, playLabel }) {
-  const [playing, setPlaying] = useState(false);
+const YT_ORIGINS = ["https://www.youtube-nocookie.com", "https://www.youtube.com"];
+const YT_PLAYING = 1;
 
-  if (playing) {
+// Miniatura + botón de play: el reproductor de YouTube (pesado) solo se carga si el visitante lo pulsa.
+// El vídeo se pausa solo si el visitante cambia de pestaña, se va a otra sección o pone otra música.
+function YouTubeLite({ youtubeId, title, playLabel }) {
+  const [loaded, setLoaded] = useState(false);
+  const wrapperRef = useRef(null);
+  const iframeRef = useRef(null);
+  const mediaId = `video:${youtubeId}`;
+
+  useEffect(() => {
+    if (!loaded) return;
+    const iframe = iframeRef.current;
+    // Órdenes al reproductor de YouTube (API de iframes: requiere enablejsapi=1 en la URL)
+    const send = (msg) => iframe?.contentWindow?.postMessage(JSON.stringify(msg), "*");
+    const pause = () => send({ event: "command", func: "pauseVideo", args: [] });
+
+    // Pide a YouTube que nos cuente sus cambios de estado, y avisa a los demás cuando empieza a sonar
+    const subscribe = () => send({ event: "listening", id: mediaId, channel: "widget" });
+    const onMessage = (e) => {
+      if (!YT_ORIGINS.includes(e.origin) || e.source !== iframe?.contentWindow) return;
+      let data;
+      try {
+        data = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+      } catch {
+        return;
+      }
+      const state = data?.event === "onStateChange" ? data.info : data?.info?.playerState;
+      if (state === YT_PLAYING) announcePlay(mediaId);
+    };
+    iframe?.addEventListener("load", subscribe);
+    window.addEventListener("message", onMessage);
+
+    // 1) Otra música u otro vídeo empieza a sonar
+    const stopListening = onOtherMediaPlay(mediaId, pause);
+
+    // 2) El visitante cambia de pestaña o minimiza el navegador
+    const onVisibility = () => {
+      if (document.hidden) pause();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    // 3) El vídeo sale de la pantalla (el visitante se ha ido a otra sección)
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        // Solo pausa cuando ya no se ve nada del vídeo; no se reanuda solo al volver (eso lo decide el visitante)
+        if (!entry.isIntersecting) pause();
+      },
+      { threshold: 0 }
+    );
+    if (wrapperRef.current) observer.observe(wrapperRef.current);
+
+    announcePlay(mediaId);
+    return () => {
+      iframe?.removeEventListener("load", subscribe);
+      window.removeEventListener("message", onMessage);
+      stopListening();
+      document.removeEventListener("visibilitychange", onVisibility);
+      observer.disconnect();
+    };
+  }, [loaded, mediaId]);
+
+  if (loaded) {
     return (
-      <iframe
-        className="absolute inset-0 w-full h-full border-0"
-        src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&autoplay=1`}
-        title={title}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowFullScreen
-      />
+      <div ref={wrapperRef} className="absolute inset-0">
+        <iframe
+          ref={iframeRef}
+          className="absolute inset-0 w-full h-full border-0"
+          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&autoplay=1&enablejsapi=1`}
+          title={title}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
     );
   }
 
   return (
     <button
       type="button"
-      onClick={() => setPlaying(true)}
+      onClick={() => setLoaded(true)}
       aria-label={`${playLabel}: ${title}`}
       className="absolute inset-0 w-full h-full group/play cursor-pointer"
     >

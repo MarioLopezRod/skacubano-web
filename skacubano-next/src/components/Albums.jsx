@@ -3,7 +3,73 @@
 import { useState, useRef, useEffect } from "react";
 import { useLanguage } from "../context/LanguageContext";
 import { albums } from "../data/albums";
+import { announcePlay, onOtherMediaPlay } from "../lib/mediaBus";
 import BowloramaText from "./BowloramaText";
+
+const MEDIA_ID = "albums";
+
+const PlayIcon = ({ className }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M8 5v14l11-7z" />
+  </svg>
+);
+const PauseIcon = ({ className }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+  </svg>
+);
+
+// Mini reproductor fijo abajo mientras suena un fragmento: así se puede pausar o cerrar
+// desde cualquier parte de la web, aunque el visitante ya no esté viendo la discografía.
+function MiniPlayer({ album, track, playing, progress, onToggle, onStop, t }) {
+  return (
+    <div
+      role="region"
+      aria-label={t.albums.nowPlaying}
+      className="fixed z-[60] bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md rounded-full bg-[#140f0c]/95 backdrop-blur border border-yellow-500/40 shadow-[0_10px_35px_rgba(0,0,0,0.75)] overflow-hidden animate-[miniplayer-in_0.35s_ease-out]"
+    >
+      <div className="flex items-center gap-3 pl-2 pr-2 py-2">
+        <img
+          src={album.cover}
+          alt=""
+          className="w-10 h-10 rounded-full object-cover border-2 border-[#d35400] shrink-0 animate-[spin_4s_linear_infinite]"
+          style={{ animationPlayState: playing ? "running" : "paused" }}
+        />
+        <div className="min-w-0 flex-1 font-mono leading-tight">
+          <span className="block text-[9px] uppercase tracking-[0.25em] text-yellow-500/80">{t.albums.nowPlaying}</span>
+          <span className="block truncate text-[13px] font-bold text-[#faf6ee]">{track.title}</span>
+          <span className="block truncate text-[10px] text-amber-100/60">{album.title}</span>
+        </div>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={`${playing ? t.albums.pause : t.albums.play}: ${track.title}`}
+          title={playing ? t.albums.pause : t.albums.play}
+          className="w-11 h-11 shrink-0 rounded-full bg-[#d35400] hover:bg-[#e8650a] text-white flex items-center justify-center shadow-md cursor-pointer transition-colors"
+        >
+          {playing ? <PauseIcon className="w-5 h-5" /> : <PlayIcon className="w-5 h-5 ml-0.5" />}
+        </button>
+        <button
+          type="button"
+          onClick={onStop}
+          aria-label={t.albums.stop}
+          title={t.albums.stop}
+          className="w-9 h-9 shrink-0 rounded-full text-amber-100/70 hover:text-white hover:bg-white/10 flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      {/* Progreso del fragmento */}
+      <span
+        className="absolute left-0 bottom-0 h-[3px] bg-[#d35400] transition-[width] duration-200 ease-linear"
+        style={{ width: `${progress * 100}%` }}
+        aria-hidden="true"
+      />
+    </div>
+  );
+}
 
 // Barras de ecualizador animadas para la canción que está sonando
 function PlayingBars({ playing }) {
@@ -49,7 +115,17 @@ function Tracklist({ album, current, playing, progress, onToggle, t }) {
               >
                 <span className="w-5 shrink-0 flex justify-start self-center text-[10px] text-[#2a1a0a]/60 tabular-nums">
                   {isCurrent ? (
-                    <PlayingBars playing={playing} />
+                    <>
+                      {/* Al pasar el ratón por la canción que suena se ve claro que se puede pausar */}
+                      <span className="group-hover/track:hidden">
+                        <PlayingBars playing={playing} />
+                      </span>
+                      {playing ? (
+                        <PauseIcon className="hidden group-hover/track:block w-3 h-3 text-[#d35400]" />
+                      ) : (
+                        <PlayIcon className="hidden group-hover/track:block w-3 h-3 text-[#d35400]" />
+                      )}
+                    </>
                   ) : (
                     <>
                       <span className={canPlay ? "group-hover/track:hidden" : ""}>{String(i + 1).padStart(2, "0")}.</span>
@@ -161,13 +237,29 @@ export default function Albums() {
     if (first > -1) startTrack(album, first);
   };
 
+  // Cerrar el mini reproductor: para la música y lo deja todo como al principio
+  const stopPlayback = () => {
+    audioRef.current?.pause();
+    setCurrent(null);
+    setProgress(0);
+  };
+
+  const currentAlbum = current && albums.find((a) => a.id === current.albumId);
+  const currentTrack = currentAlbum?.tracks[current.index];
+
   useEffect(() => {
     const audio = new Audio();
     audio.preload = "none";
     audioRef.current = audio;
 
-    const onPlay = () => setPlaying(true);
+    const onPlay = () => {
+      setPlaying(true);
+      // Si estaba sonando un vídeo de los shows, se pausa
+      announcePlay(MEDIA_ID);
+    };
     const onPause = () => setPlaying(false);
+    // Y al revés: si empieza un vídeo, se pausa la música
+    const stopListening = onOtherMediaPlay(MEDIA_ID, () => audio.pause());
     const onTime = () => setProgress(audio.duration ? audio.currentTime / audio.duration : 0);
     // Al acabar un fragmento pasa al siguiente del mismo disco
     const onEnded = () => {
@@ -191,6 +283,7 @@ export default function Albums() {
     audio.addEventListener("ended", onEnded);
     audio.addEventListener("error", onError);
     return () => {
+      stopListening();
       audio.pause();
       audio.removeAttribute("src");
       audio.removeEventListener("play", onPlay);
@@ -266,9 +359,7 @@ export default function Albums() {
                     {/* Icono de play/pausa al pasar el ratón */}
                     <span className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/25 transition-colors">
                       <span className="w-12 h-12 rounded-full bg-[#d35400] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">
-                        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          {isThisAlbum && playing ? <path d="M6 5h4v14H6zM14 5h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}
-                        </svg>
+                        {isThisAlbum && playing ? <PauseIcon className="w-5 h-5" /> : <PlayIcon className="w-5 h-5" />}
                       </span>
                     </span>
                   </div>
@@ -294,6 +385,18 @@ export default function Albums() {
           );
         })}
       </div>
+
+      {currentAlbum && currentTrack && (
+        <MiniPlayer
+          album={currentAlbum}
+          track={currentTrack}
+          playing={playing}
+          progress={progress}
+          onToggle={() => toggleTrack(currentAlbum, current.index)}
+          onStop={stopPlayback}
+          t={t}
+        />
+      )}
     </section>
   );
 }

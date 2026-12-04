@@ -1,9 +1,15 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { motion, useScroll, useTransform, useMotionValue, useReducedMotion } from "framer-motion";
+import { motion, animate, useScroll, useTransform, useMotionValue, useReducedMotion } from "framer-motion";
 import { useLanguage } from "../context/LanguageContext";
-import { LOGO_HANDOFF_SCROLL, LOGO_FADE_START } from "../lib/logoScroll";
+import {
+  LOGO_FADE_START,
+  LOGO_AUTO_DELAY,
+  LOGO_AUTO_DURATION,
+  logoAutoProgress,
+  logoProgress,
+} from "../lib/logoScroll";
 import { optimizedSrc, byOrder } from "../lib/images";
 
 // Las fotos del carrusel se eligen en el panel de admin (pestaña "Carrusel Portada"); estas 17 también
@@ -35,7 +41,7 @@ export default function Hero() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const { t } = useLanguage();
 
-  // ── Logo que sube y se encoge hasta el logo del navbar al hacer scroll ──
+  // ── Logo que, pasado un momento (o al hacer scroll), sube y se encoge hasta el logo del navbar ──
   const logoAnchorRef = useRef(null);
   const reduceMotion = useReducedMotion();
   const { scrollY } = useScroll();
@@ -57,8 +63,8 @@ export default function Hero() {
       const heroCenterDocY = a.top + window.scrollY + a.height / 2;
       logoMetrics.set({
         dx: b.left + b.width / 2 - heroCenterX,
-        // El navbar es fixed: su centro no depende del scroll
-        dy: b.top + b.height / 2 - heroCenterDocY + LOGO_HANDOFF_SCROLL,
+        // Distancia sin scroll; el scroll actual se suma después (el navbar es fixed y el Hero no)
+        dy: b.top + b.height / 2 - heroCenterDocY,
         scale: b.width / a.width,
       });
     };
@@ -72,14 +78,29 @@ export default function Hero() {
     };
   }, [logoMetrics]);
 
-  const progress = (y) => Math.min(Math.max(y / LOGO_HANDOFF_SCROLL, 0), 1);
+  // Viaje automático: el logo se deja ver un momento en el centro y luego sube solo al navbar
+  useEffect(() => {
+    const controls = animate(logoAutoProgress, 1, {
+      delay: LOGO_AUTO_DELAY,
+      duration: LOGO_AUTO_DURATION,
+      ease: [0.65, 0, 0.35, 1],
+    });
+    return () => controls.stop();
+  }, []);
+
+  const sources = [scrollY, logoAutoProgress, logoMetrics];
   // Mientras sube, compensa el propio scroll de la página para acabar justo encima del logo del navbar
-  const logoX = useTransform([scrollY, logoMetrics], ([y, m]) => (m && !reduceMotion ? progress(y) * m.dx : 0));
-  const logoY = useTransform([scrollY, logoMetrics], ([y, m]) => (m && !reduceMotion ? progress(y) * m.dy : 0));
-  const logoScale = useTransform([scrollY, logoMetrics], ([y, m]) =>
-    m && !reduceMotion ? 1 + progress(y) * (m.scale - 1) : 1
+  const logoX = useTransform(sources, ([y, auto, m]) => (m && !reduceMotion ? logoProgress(y, auto) * m.dx : 0));
+  const logoY = useTransform(sources, ([y, auto, m]) =>
+    m && !reduceMotion ? logoProgress(y, auto) * (m.dy + y) : 0
   );
-  const logoOpacity = useTransform(scrollY, [LOGO_FADE_START, LOGO_HANDOFF_SCROLL], [1, 0]);
+  const logoScale = useTransform(sources, ([y, auto, m]) =>
+    m && !reduceMotion ? 1 + logoProgress(y, auto) * (m.scale - 1) : 1
+  );
+  const logoOpacity = useTransform([scrollY, logoAutoProgress], ([y, auto]) => {
+    const p = logoProgress(y, auto);
+    return p <= LOGO_FADE_START ? 1 : 1 - (p - LOGO_FADE_START) / (1 - LOGO_FADE_START);
+  });
 
   useEffect(() => {
     let cancelled = false;

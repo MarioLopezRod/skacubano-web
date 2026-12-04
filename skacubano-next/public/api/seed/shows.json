@@ -302,18 +302,18 @@
     },
     {
       "id": "video_3",
-      "youtubeId": "CmoXFLzOiFc",
+      "youtubeId": "q1dR3RINtMc",
       "title": {
-        "es": "Freedom Sounds 2019 en Directo",
-        "en": "Freedom Sounds 2019 Live"
+        "es": "Chango en vivo",
+        "en": "Chango Live"
       },
       "location": {
-        "es": "Colonia, Alemania (2019)",
-        "en": "Cologne, Germany (2019)"
+        "es": "¡Chango!",
+        "en": "Chango!"
       },
       "description": {
-        "es": "Ska Cubano interpreta Cleopatra en el festival Freedom Sounds en Colonia, Alemania, en 2019.",
-        "en": "Ska Cubano performs Cleopatra at Freedom Sounds festival in Cologne, Germany in 2019."
+        "es": "Ska Cubano interpretando «Chango».",
+        "en": "Ska Cubano performs \"Chango\"."
       }
     }
   ]

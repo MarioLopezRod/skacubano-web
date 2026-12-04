@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion, useScroll, useTransform, useMotionValueEvent } from "framer-motion";
 import { useLanguage } from "../context/LanguageContext";
-import { LOGO_HANDOFF_SCROLL, LOGO_FADE_START } from "../lib/logoScroll";
+import { LOGO_HANDOFF_SCROLL, LOGO_FADE_START, logoAutoProgress, logoProgress } from "../lib/logoScroll";
 
 const handleSmoothScroll = (e, href, callback = null) => {
   if (href === "/") {
@@ -113,13 +113,21 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const { lang, toggleLanguage, t } = useLanguage();
 
-  // El logo del navbar aparece justo cuando llega el logo grande del Hero (ver Hero.jsx)
+  // El logo del navbar aparece justo cuando llega el logo grande del Hero (ver Hero.jsx),
+  // ya sea por el viaje automático o por el scroll
   const { scrollY } = useScroll();
-  const navLogoOpacity = useTransform(scrollY, [LOGO_FADE_START, LOGO_HANDOFF_SCROLL], [0, 1]);
+  const navLogoProgress = useTransform([scrollY, logoAutoProgress], ([y, auto]) => logoProgress(y, auto));
+  const navLogoOpacity = useTransform(navLogoProgress, [LOGO_FADE_START, 1], [0, 1]);
+  // Logo clicable solo cuando ya ha llegado
+  const [logoArrived, setLogoArrived] = useState(false);
+  useMotionValueEvent(navLogoProgress, "change", (p) => setLogoArrived(p >= 1));
+  useEffect(() => {
+    setLogoArrived(navLogoProgress.get() >= 1);
+  }, [navLogoProgress]);
 
   useEffect(() => {
     const onScroll = () => {
-      // Fondo sólido y logo clicable una vez que el logo del Hero ha llegado al navbar
+      // Fondo sólido al bajar de la portada (arriba se deja transparente para ver bien las fotos)
       setScrolled(window.scrollY > LOGO_HANDOFF_SCROLL);
     };
     onScroll();
@@ -151,13 +159,13 @@ export default function Navbar() {
           
           {/* COLUMNA 1 (IZQUIERDA): Logo desktop con alta visibilidad y contraste */}
           <div className="flex items-center justify-start">
-            <motion.div style={{ opacity: navLogoOpacity }} className={scrolled ? "" : "pointer-events-none"}>
+            <motion.div style={{ opacity: navLogoOpacity }} className={logoArrived ? "" : "pointer-events-none"}>
             <Link
               href="/"
               onClick={(e) => handleSmoothScroll(e, "/")}
               title={t.nav.home}
               aria-label={t.nav.home}
-              tabIndex={scrolled ? 0 : -1}
+              tabIndex={logoArrived ? 0 : -1}
               className="flex items-center gap-3 group cursor-pointer"
             >
               {/* Insignia Circular del Logo con fondo claro de alto contraste */}
@@ -257,12 +265,12 @@ export default function Navbar() {
         {/* CONTROLES MOBILE */}
         <div className="flex md:hidden items-center justify-between w-full">
           {/* Logo mobile circular animado de alto contraste */}
-          <motion.div style={{ opacity: navLogoOpacity }} className={scrolled ? "" : "pointer-events-none"}>
+          <motion.div style={{ opacity: navLogoOpacity }} className={logoArrived ? "" : "pointer-events-none"}>
           <Link
             href="/"
             onClick={(e) => handleSmoothScroll(e, "/")}
             title={t.nav.home}
-            tabIndex={scrolled ? 0 : -1}
+            tabIndex={logoArrived ? 0 : -1}
             className="flex items-center gap-2.5"
           >
             <div className="w-10 h-10 rounded-full bg-[#faf6ee] border-2 border-yellow-400 p-0.5 flex items-center justify-center shadow-[0_0_12px_rgba(245,158,11,0.4)] shrink-0">

@@ -139,6 +139,8 @@ export const translations = {
       songs: "songs",
       types: { studio: "Studio album", remix: "Remix album" },
       playAlbum: "Play a preview of",
+      nowPlaying: "Now playing",
+      stop: "Stop the music",
     },
     // Shows
     shows: {
@@ -317,6 +319,8 @@ export const translations = {
       songs: "canciones",
       types: { studio: "Álbum de estudio", remix: "Álbum de remezclas" },
       playAlbum: "Escuchar un fragmento de",
+      nowPlaying: "Sonando",
+      stop: "Parar la música",
     },
     // Shows
     shows: {
