@@ -39,6 +39,9 @@ export default function Hero() {
   // null mientras se cargan las fotos, para no mostrar las de por defecto y cambiarlas justo después
   const [images, setImages] = useState(null);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  // Pantalla de móvil (misma anchura que el breakpoint md de Tailwind): allí se omiten las fotos marcadas
+  // como "ocultar en móvil" en el panel de admin
+  const [isMobile, setIsMobile] = useState(false);
   const { t } = useLanguage();
 
   // ── Logo que, pasado un momento (o al hacer scroll), sube y se encoge hasta el logo del navbar ──
@@ -110,11 +113,15 @@ export default function Hero() {
         const res = await fetch("/api/gallery");
         const json = await res.json();
         // Mismo orden que en el panel (pestaña "Carrusel Portada")
-        const carrusel = byOrder((json.fotos || []).filter((f) => f.enCarrusel)).map((f) => optimizedSrc(f, "large"));
-        const fallback = defaultImages.map((url) => optimizedSrc(url, "large"));
+        if (!res.ok) throw new Error("Gallery API error");
+        const carrusel = byOrder((json.fotos || []).filter((f) => f.enCarrusel)).map((f) => ({
+          src: optimizedSrc(f, "large"),
+          hideMobile: !!f.ocultarMovil,
+        }));
+        const fallback = defaultImages.map((url) => ({ src: optimizedSrc(url, "large"), hideMobile: false }));
         if (!cancelled) setImages(carrusel.length > 0 ? carrusel : fallback);
       } catch (err) {
-        if (!cancelled) setImages(defaultImages.map((url) => optimizedSrc(url, "large")));
+        if (!cancelled) setImages(defaultImages.map((url) => ({ src: optimizedSrc(url, "large"), hideMobile: false })));
       }
     };
 
@@ -125,14 +132,31 @@ export default function Hero() {
   }, []);
 
   useEffect(() => {
-    if (!images || images.length < 2) return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  // Fotos que se muestran ahora; si en móvil se ocultaran todas, se dejan todas (la portada nunca queda vacía)
+  const slides = (() => {
+    if (!images) return null;
+    if (!isMobile) return images.map((i) => i.src);
+    const visible = images.filter((i) => !i.hideMobile);
+    return (visible.length > 0 ? visible : images).map((i) => i.src);
+  })();
+
+  useEffect(() => {
+    if (!slides || slides.length < 2) return;
 
     const intervalId = setInterval(() => {
-      setCurrentImageIndex((currentIndex) => (currentIndex + 1) % images.length);
+      setCurrentImageIndex((currentIndex) => (currentIndex + 1) % slides.length);
     }, 8000);
 
     return () => clearInterval(intervalId);
-  }, [images]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slides?.join("|")]);
 
   return (
     <section
@@ -143,18 +167,20 @@ export default function Hero() {
 
       {/* Carrusel de imágenes de fondo. Solo se montan la foto actual, la siguiente (precargada para
           el cambio) y la anterior (para el fundido): así no se descargan todas las fotos al entrar. */}
-      {(images || []).map((image, index) => {
-        const total = images.length;
-        const isCurrent = index === currentImageIndex;
-        const isNext = index === (currentImageIndex + 1) % total;
-        const isPrev = index === (currentImageIndex - 1 + total) % total;
+      {(slides || []).map((image, index) => {
+        const total = slides.length;
+        // Si la lista se acorta (p. ej. al pasar a móvil) el índice se mantiene dentro de rango
+        const current = currentImageIndex % total;
+        const isCurrent = index === current;
+        const isNext = index === (current + 1) % total;
+        const isPrev = index === (current - 1 + total) % total;
         if (!isCurrent && !isNext && !isPrev) return null;
         return (
           <img
             key={image}
             src={image}
             alt={isCurrent ? t.hero.photoAlt : ""}
-            fetchPriority={isCurrent && currentImageIndex === 0 ? "high" : "low"}
+            fetchPriority={isCurrent && current === 0 ? "high" : "low"}
             decoding="async"
             className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${isCurrent ? "opacity-100" : "opacity-0"
               }`}

@@ -387,6 +387,27 @@ export default function AdminGalleryPage() {
     }
   };
 
+  // Oculta o muestra una foto del carrusel solo en móvil (el escritorio no cambia)
+  const handleToggleOcultarMovil = async (photo) => {
+    const ocultarMovil = !photo.ocultarMovil;
+    setData((prev) => ({
+      ...prev,
+      fotos: prev.fotos.map((p) => (p.id === photo.id ? { ...p, ocultarMovil } : p)),
+    }));
+
+    try {
+      const res = await fetch(`/api/gallery/photo/${photo.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ocultarMovil }),
+      });
+      if (!res.ok) throw new Error("Toggle failed");
+    } catch (err) {
+      alert("Error al actualizar la foto");
+      fetchData();
+    }
+  };
+
   const handleSaveEditPhoto = async (e) => {
     e.preventDefault();
     if (!editingPhoto) return;
@@ -1213,6 +1234,12 @@ export default function AdminGalleryPage() {
                               </div>
                             )}
 
+                            {photo.enCarrusel && photo.ocultarMovil && (
+                              <div className="absolute bottom-11 right-2.5 px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-extrabold uppercase shadow">
+                                📵 Oculta en móvil
+                              </div>
+                            )}
+
                             {photo.fecha && (
                               <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-950/90 text-xs font-bold text-white border border-slate-700">
                                 {photo.fecha}
@@ -1275,6 +1302,21 @@ export default function AdminGalleryPage() {
                             >
                               🎞️
                             </button>
+
+                            {photo.enCarrusel && (
+                              <button
+                                onClick={() => handleToggleOcultarMovil(photo)}
+                                className={`px-2.5 py-1.5 rounded-lg border font-extrabold text-xs uppercase transition-colors cursor-pointer ${photo.ocultarMovil
+                                    ? "bg-red-600 border-red-400 text-white hover:bg-red-500"
+                                    : "bg-slate-800 border-slate-600 text-slate-300 hover:border-red-400 hover:text-red-300"
+                                  }`}
+                                title={photo.ocultarMovil
+                                  ? "Oculta en móvil: pulsa para volver a mostrarla en el carrusel móvil"
+                                  : "Ocultar esta foto del carrusel solo en móvil"}
+                              >
+                                📵
+                              </button>
+                            )}
 
                             <button
                               onClick={() => handleDeletePhoto(photo.id)}
