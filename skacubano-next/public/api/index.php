@@ -521,6 +521,8 @@ function photo_update($id)
         $photo['enCarrusel'] = array_key_exists('enCarrusel', $body) ? (bool) $body['enCarrusel'] : !empty($current['enCarrusel']);
     }
     $photo['soloCarrusel'] = $soloCarrusel;
+    // Fotos del carrusel que no se muestran en móvil (porque se recortan mal en pantallas verticales)
+    $photo['ocultarMovil'] = array_key_exists('ocultarMovil', $body) ? (bool) $body['ocultarMovil'] : !empty($current['ocultarMovil']);
     $data['fotos'][$index] = $photo;
 
     save_gallery_data($data);
